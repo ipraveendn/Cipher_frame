@@ -9,4 +9,4 @@ services:
       - key: PYTHON_VERSION
         value: 3.10.10
       - key: ALLOWED_ORIGINS
-        value: https://your-frontend-app.vercel.app,http://localhost:5173
+        value: https://cipher-frame.vercel.app,http://localhost:5173

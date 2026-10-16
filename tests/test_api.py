@@ -197,3 +197,70 @@ def test_api_metrics_identical_images():
     assert data["metrics"]["psnr"] is None
     assert data["metrics"]["psnr_formatted"] == "∞ (Identical)"
     assert data["metrics"]["ssim"] == 1.0
+
+
+def test_cors_preflight_production_frontend():
+    """Verifies that CORS preflight OPTIONS to /api/embed succeeds for https://cipher-frame.vercel.app."""
+    response = client.options(
+        "/api/embed",
+        headers={
+            "Origin": "https://cipher-frame.vercel.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://cipher-frame.vercel.app"
+    assert "POST" in response.headers.get("access-control-allow-methods", "")
+    # Credentials should not be enabled unnecessarily
+    assert response.headers.get("access-control-allow-credentials") is None
+
+
+def test_cors_post_embed_production_frontend():
+    """Verifies that actual POST /api/embed request with Vercel Origin returns proper CORS header."""
+    cover_png = create_test_image_bytes(100, 100)
+    response = client.post(
+        "/api/embed",
+        data={
+            "secret_message": "CORS Validation Secret",
+            "passphrase": "ValidPassword123",
+            "confirm_passphrase": "ValidPassword123",
+        },
+        files={"cover_image": ("cover.png", cover_png, "image/png")},
+        headers={
+            "Origin": "https://cipher-frame.vercel.app",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://cipher-frame.vercel.app"
+    data = response.json()
+    assert data["success"] is True
+    assert "stego_image_base64" in data
+
+
+def test_cors_local_origins_allowed():
+    """Verifies that local development origins (localhost:5173, etc.) remain allowed."""
+    for local_origin in ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"]:
+        response = client.options(
+            "/api/embed",
+            headers={
+                "Origin": local_origin,
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == local_origin
+
+
+def test_cors_disallowed_origin_rejected():
+    """Verifies that unauthorized origins are rejected with 400 Bad Request."""
+    response = client.options(
+        "/api/embed",
+        headers={
+            "Origin": "https://unauthorized-attacker.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert response.status_code == 400
+    assert "Disallowed CORS origin" in response.text
+

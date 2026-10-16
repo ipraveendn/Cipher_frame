@@ -67,6 +67,7 @@ app = FastAPI(
 
 # CORS configuration for production hosting (Vercel) + local development
 DEFAULT_ALLOWED_ORIGINS = [
+    "https://cipher-frame.vercel.app",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
@@ -75,16 +76,16 @@ DEFAULT_ALLOWED_ORIGINS = [
 
 env_origins = os.getenv("ALLOWED_ORIGINS", "")
 if env_origins.strip():
-    configured_origins = [orig.strip() for orig in env_origins.split(",") if orig.strip()]
-    allowed_origins = list(dict.fromkeys(configured_origins + DEFAULT_ALLOWED_ORIGINS))
+    configured_origins = [orig.strip().rstrip("/") for orig in env_origins.split(",") if orig.strip()]
+    allowed_origins = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + configured_origins))
 else:
-    allowed_origins = DEFAULT_ALLOWED_ORIGINS
+    allowed_origins = list(DEFAULT_ALLOWED_ORIGINS)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_credentials=False,
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 

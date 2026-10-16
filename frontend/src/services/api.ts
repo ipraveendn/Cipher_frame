@@ -26,7 +26,9 @@ export class ApiError extends Error {
  */
 export function getApiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const rawBase = import.meta.env.VITE_API_BASE_URL;
+  const rawBase =
+    import.meta.env.VITE_API_BASE_URL ||
+    (import.meta.env.PROD ? 'https://cipher-frame-backend.onrender.com' : '');
 
   if (!rawBase || typeof rawBase !== 'string' || rawBase.trim() === '') {
     return normalizedPath;
