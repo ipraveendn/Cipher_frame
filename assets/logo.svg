@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <!-- Outer Shield Contour -->
+  <path d="M24 4L7 11V22C7 33.1 14.3 43.4 24 46C33.7 43.4 41 33.1 41 22V11L24 4Z" 
+        fill="#F0FDFA" stroke="#0F766E" stroke-width="2.5" stroke-linejoin="round"/>
+  
+  <!-- Subtle Internal Steganographic Matrix Grid -->
+  <rect x="15" y="16" width="4" height="4" rx="0.8" fill="#0F766E" />
+  <rect x="22" y="16" width="4" height="4" rx="0.8" fill="#2563EB" />
+  <rect x="29" y="16" width="4" height="4" rx="0.8" fill="#0F766E" opacity="0.4" />
+  
+  <rect x="15" y="23" width="4" height="4" rx="0.8" fill="#2563EB" opacity="0.5" />
+  <rect x="22" y="23" width="4" height="4" rx="0.8" fill="#0F766E" />
+  <rect x="29" y="23" width="4" height="4" rx="0.8" fill="#2563EB" />
+  
+  <rect x="15" y="30" width="4" height="4" rx="0.8" fill="#0F766E" opacity="0.3" />
+  <rect x="22" y="30" width="4" height="4" rx="0.8" fill="#2563EB" opacity="0.4" />
+  <rect x="29" y="30" width="4" height="4" rx="0.8" fill="#0F766E" />
+  
+  <!-- Central Lock Core -->
+  <circle cx="24" cy="25" r="2" fill="#FFFFFF"/>
+</svg>
