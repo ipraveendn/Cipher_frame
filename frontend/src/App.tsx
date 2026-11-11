@@ -5,6 +5,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { HideMessagePage } from './pages/HideMessagePage';
 import { ExtractMessagePage } from './pages/ExtractMessagePage';
 import { ImageQualityPage } from './pages/ImageQualityPage';
+import { AIAnalysisPage } from './pages/AIAnalysisPage';
 import { AboutPage } from './pages/AboutPage';
 import type { NavigationTab } from './types';
 
@@ -19,6 +20,8 @@ export const App: React.FC = () => {
         return <HideMessagePage />;
       case 'extract':
         return <ExtractMessagePage />;
+      case 'analysis':
+        return <AIAnalysisPage />;
       case 'quality':
         return <ImageQualityPage />;
       case 'about':

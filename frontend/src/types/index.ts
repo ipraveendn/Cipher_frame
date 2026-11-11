@@ -1,4 +1,6 @@
-export type NavigationTab = 'overview' | 'hide' | 'extract' | 'quality' | 'about';
+export type NavigationTab = 'overview' | 'hide' | 'extract' | 'analysis' | 'quality' | 'about';
+
+export type EmbeddingMode = 'standard' | 'adaptive';
 
 export interface UploadedImageDetails {
   file: File;
@@ -43,11 +45,19 @@ export interface CapacityInfo {
 
 export interface EmbedResponse {
   success: boolean;
+  algorithm_mode?: string;
+  model_version?: string;
+  weights_loaded?: boolean;
+  embedding_time_ms?: number;
+  altered_channels?: number;
   metrics: ApiMetrics;
   capacity: CapacityInfo;
   stego_image_base64: string;
   stego_filename: string;
   stego_size_bytes: number;
+  final_cost_map_base64?: string;
+  cnn_cost_map_base64?: string;
+  selected_overlay_base64?: string;
 }
 
 export interface ExtractResponse {
@@ -55,6 +65,8 @@ export interface ExtractResponse {
   plaintext_message: string;
   version: number;
   flags: number;
+  is_adaptive?: boolean;
+  algorithm_mode?: string;
   ciphertext_bytes: number;
   total_payload_bytes: number;
 }
@@ -75,6 +87,91 @@ export interface MetricsResponse {
     format: string;
   };
   diff_image_base64: string;
+}
+
+export interface RegionStatistics {
+  smooth_pct: number;
+  medium_pct: number;
+  high_pct: number;
+  edge_pct: number;
+  texture_pct: number;
+}
+
+export interface AnalysisResponse {
+  success: boolean;
+  width: number;
+  height: number;
+  analysis_time_ms: number;
+  statistics: RegionStatistics;
+  mean_complexity: number;
+  std_complexity: number;
+  max_complexity: number;
+  min_complexity: number;
+  complexity_map_base64: string;
+  edge_map_base64: string;
+  texture_map_base64: string;
+  variance_map_base64: string;
+  entropy_map_base64: string;
+}
+
+export interface CostMapResponse {
+  success: boolean;
+  model_version: string;
+  weights_loaded: boolean;
+  inference_time_ms: number;
+  total_pixels: number;
+  selected_pixels: number;
+  selection_ratio: number;
+  mean_cost: number;
+  std_cost: number;
+  final_cost_map_base64: string;
+  cnn_cost_map_base64: string;
+  selected_overlay_base64: string;
+}
+
+export interface ModelInfoResponse {
+  status: string;
+  model_version: string;
+  architecture: string;
+  description: string;
+  parameters: number;
+  device: string;
+  weights_loaded: boolean;
+  training_metrics?: {
+    best_epoch: number;
+    best_val_loss: number;
+    final_train_loss: number;
+    epochs_trained: number;
+    num_train_patches: number;
+    num_val_patches: number;
+    num_test_patches: number;
+  };
+}
+
+export interface MethodComparisonResult {
+  method: string;
+  metrics: ApiMetrics;
+  embedding_time_ms: number;
+  stego_image_base64: string;
+  cost_map_base64?: string;
+  selected_overlay_base64?: string;
+  extraction_verified: boolean;
+}
+
+export interface ComparisonResponse {
+  success: boolean;
+  message_length_chars: number;
+  payload_bytes: number;
+  conventional: MethodComparisonResult;
+  adaptive: MethodComparisonResult;
+  comparison_summary: {
+    psnr_difference_db: number;
+    ssim_difference: number;
+    conventional_psnr: string;
+    adaptive_psnr: string;
+    conventional_ssim: string;
+    adaptive_ssim: string;
+  };
 }
 
 export interface ImageMetricsData {

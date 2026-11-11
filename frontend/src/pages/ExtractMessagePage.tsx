@@ -17,6 +17,7 @@ import {
   Check,
   AlertCircle,
   RotateCcw,
+  Brain,
 } from 'lucide-react';
 
 export const ExtractMessagePage: React.FC = () => {
@@ -226,7 +227,7 @@ export const ExtractMessagePage: React.FC = () => {
               {/* Success State: Authenticated Decryption Result */}
               {extractionResult && (
                 <div className="space-y-4 animate-in fade-in duration-300">
-                  {/* Verified Header Badge */}
+                  {/* Verified Header & Detected Algorithm Badge */}
                   <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -234,9 +235,20 @@ export const ExtractMessagePage: React.FC = () => {
                         Authentication Verified • Tag Validated
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100/60 px-2 py-0.5 rounded">
-                      AES-256-GCM
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100/60 px-2 py-0.5 rounded">
+                        AES-256-GCM
+                      </span>
+                      {extractionResult.is_adaptive ? (
+                        <StatusBadge variant="teal" size="sm">
+                          AI-Adaptive LSB
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge variant="blue" size="sm">
+                          Conventional LSB
+                        </StatusBadge>
+                      )}
+                    </div>
                   </div>
 
                   {/* Recovered Plaintext Box */}
@@ -262,8 +274,21 @@ export const ExtractMessagePage: React.FC = () => {
                   {/* Extracted Payload Telemetry */}
                   <div className="p-3 bg-white border border-[#E2E8F0] rounded-lg text-xs space-y-1.5">
                     <div className="flex justify-between text-[#64748B]">
-                      <span>Protocol Version:</span>
-                      <span className="font-semibold text-[#111827]">v{extractionResult.version} (AISTEG Signature)</span>
+                      <span>Steganography Mode:</span>
+                      <span className="font-semibold text-[#0F766E] flex items-center gap-1">
+                        {extractionResult.is_adaptive ? (
+                          <>
+                            <Brain className="w-3.5 h-3.5 text-[#0F766E]" />
+                            <span>AI-Guided Adaptive 1-LSB (Milestone 2)</span>
+                          </>
+                        ) : (
+                          <span>Conventional Sequential 1-LSB (Milestone 1)</span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[#64748B]">
+                      <span>Protocol Version & Marker:</span>
+                      <span className="font-semibold text-[#111827]">v{extractionResult.version} (AISTEG 40B Header)</span>
                     </div>
                     <div className="flex justify-between text-[#64748B]">
                       <span>Ciphertext Length:</span>

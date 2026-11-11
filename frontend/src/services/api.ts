@@ -2,12 +2,17 @@
  * API Client Service for CipherFrame
  * Communicates with the FastAPI backend via Vite proxy (/api/*) in local development
  * or via VITE_API_BASE_URL in production hosting (e.g. Render).
+ * Milestone 2: Adds AI adaptive steganography, complexity analysis, cost maps, and comparison.
  */
 
 import type {
   EmbedResponse,
   ExtractResponse,
   MetricsResponse,
+  AnalysisResponse,
+  CostMapResponse,
+  ModelInfoResponse,
+  ComparisonResponse,
 } from '../types';
 
 export class ApiError extends Error {
@@ -22,7 +27,7 @@ export class ApiError extends Error {
 /**
  * Resolves API URL based on VITE_API_BASE_URL environment variable.
  * - In local development: defaults to relative `/api/...` which Vite proxies to http://127.0.0.1:8000
- * - In production hosting: uses VITE_API_BASE_URL (e.g., https://cipherframe-backend.onrender.com)
+ * - In production hosting: uses VITE_API_BASE_URL (e.g., https://cipher-frame-backend.onrender.com)
  */
 export function getApiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -35,7 +40,6 @@ export function getApiUrl(path: string): string {
   }
 
   const cleanBase = rawBase.trim().replace(/\/+$/, '');
-  // If cleanBase already ends with /api and path starts with /api, avoid duplicate /api/api
   if (cleanBase.endsWith('/api') && normalizedPath.startsWith('/api')) {
     return `${cleanBase}${normalizedPath.substring(4)}`;
   }
@@ -80,14 +84,13 @@ export const api = {
   /**
    * Confirms backend service health and module availability.
    */
-  async checkHealth(): Promise<{ status: string; app: string; version: string }> {
+  async checkHealth(): Promise<{ status: string; app: string; version: string; milestone: string }> {
     const res = await safeFetch('/api/health');
     return handleResponse(res);
   },
 
   /**
-   * Encrypts plaintext message with AES-256-GCM and embeds it into cover image 1-LSBs.
-   * Returns lossless PNG stego image and empirical quality metrics.
+   * Encrypts plaintext message with AES-256-GCM and embeds it into cover image 1-LSBs (Conventional).
    */
   async embedMessage(
     coverFile: File,
@@ -112,7 +115,36 @@ export const api = {
   },
 
   /**
-   * Extracts encrypted payload from stego PNG, authenticates tag, and decrypts plaintext.
+   * AI-Guided Adaptive Steganography:
+   * Analyzes spatial complexity, runs CNN distortion cost estimation, and embeds in low-distortion pixels.
+   */
+  async embedAdaptiveMessage(
+    coverFile: File,
+    secretMessage: string,
+    passphrase: string,
+    confirmPassphrase?: string,
+    alphaCnn: number = 0.65
+  ): Promise<EmbedResponse> {
+    const formData = new FormData();
+    formData.append('cover_image', coverFile);
+    formData.append('secret_message', secretMessage);
+    formData.append('passphrase', passphrase);
+    if (confirmPassphrase) {
+      formData.append('confirm_passphrase', confirmPassphrase);
+    }
+    formData.append('alpha_cnn', alphaCnn.toString());
+
+    const res = await safeFetch('/api/adaptive/embed', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<EmbedResponse>(res);
+  },
+
+  /**
+   * Universal extraction endpoint:
+   * Auto-detects Conventional LSB vs AI-Adaptive LSB, reconstructs positions, and decrypts.
    */
   async extractMessage(stegoFile: File, passphrase: string): Promise<ExtractResponse> {
     const formData = new FormData();
@@ -141,5 +173,71 @@ export const api = {
     });
 
     return handleResponse<MetricsResponse>(res);
+  },
+
+  /**
+   * Computes spatial image complexity metrics and visual heatmaps.
+   */
+  async analyzeComplexity(imageFile: File, windowSize: number = 5): Promise<AnalysisResponse> {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+    formData.append('window_size', windowSize.toString());
+
+    const res = await safeFetch('/api/adaptive/analyze', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<AnalysisResponse>(res);
+  },
+
+  /**
+   * Generates AI distortion cost map and selected region overlay preview.
+   */
+  async getCostMapPreview(
+    imageFile: File,
+    alphaCnn: number = 0.65,
+    targetCapacityRatio: number = 0.35
+  ): Promise<CostMapResponse> {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+    formData.append('alpha_cnn', alphaCnn.toString());
+    formData.append('target_capacity_ratio', targetCapacityRatio.toString());
+
+    const res = await safeFetch('/api/adaptive/cost-map', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<CostMapResponse>(res);
+  },
+
+  /**
+   * Retrieves AI CNN architecture metadata, version, and training status.
+   */
+  async getModelInfo(): Promise<ModelInfoResponse> {
+    const res = await safeFetch('/api/adaptive/model-info');
+    return handleResponse<ModelInfoResponse>(res);
+  },
+
+  /**
+   * Runs side-by-side empirical comparison between Conventional 1-LSB and AI Adaptive 1-LSB.
+   */
+  async compareMethods(
+    coverFile: File,
+    secretMessage: string,
+    passphrase: string
+  ): Promise<ComparisonResponse> {
+    const formData = new FormData();
+    formData.append('cover_image', coverFile);
+    formData.append('secret_message', secretMessage);
+    formData.append('passphrase', passphrase);
+
+    const res = await safeFetch('/api/compare', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<ComparisonResponse>(res);
   },
 };

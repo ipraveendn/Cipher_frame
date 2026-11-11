@@ -3,13 +3,12 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { UploadDropzone } from '../components/ui/UploadDropzone';
-import { ImagePreview } from '../components/ui/ImagePreview';
 import { TextArea } from '../components/ui/TextArea';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useToast } from '../context/ToastContext';
 import { api, ApiError } from '../services/api';
-import type { UploadedImageDetails, EmbedResponse } from '../types';
+import type { UploadedImageDetails, EmbedResponse, CostMapResponse, EmbeddingMode } from '../types';
 import {
   Lock,
   ShieldAlert,
@@ -18,18 +17,27 @@ import {
   CheckCircle2,
   RotateCcw,
   Sparkles,
+  Brain,
+  Sliders,
+  Layers,
+  Activity,
+  FileText,
 } from 'lucide-react';
 
 export const HideMessagePage: React.FC = () => {
   const { showToast } = useToast();
 
+  const [embeddingMode, setEmbeddingMode] = useState<EmbeddingMode>('adaptive');
   const [coverImage, setCoverImage] = useState<UploadedImageDetails | null>(null);
   const [secretMessage, setSecretMessage] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
+  const [alphaCnn, setAlphaCnn] = useState<number>(0.65);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [embedResult, setEmbedResult] = useState<EmbedResponse | null>(null);
+  const [costMapPreview, setCostMapPreview] = useState<CostMapResponse | null>(null);
 
   const validateForm = (): boolean => {
     const errs: { [key: string]: string } = {};
@@ -53,6 +61,26 @@ export const HideMessagePage: React.FC = () => {
     return Object.keys(errs).length === 0;
   };
 
+  const handleFetchPreview = async () => {
+    if (!coverImage) return;
+    setIsLoadingPreview(true);
+    try {
+      const data = await api.getCostMapPreview(coverImage.file, alphaCnn, 0.35);
+      setCostMapPreview(data);
+      showToast({
+        type: 'info',
+        title: 'Cost Map Preview Ready',
+        message: `Neural distortion cost computed in ${data.inference_time_ms} ms.`,
+        duration: 3500,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof ApiError ? err.message : 'Could not generate cost map preview.';
+      showToast({ type: 'warning', title: 'Preview Unavailable', message: msg, duration: 4000 });
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
   const handlePrepareStego = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm() || !coverImage) return;
@@ -61,20 +89,37 @@ export const HideMessagePage: React.FC = () => {
     setErrors({});
 
     try {
-      const response = await api.embedMessage(
-        coverImage.file,
-        secretMessage,
-        passphrase,
-        confirmPassphrase
-      );
+      let response: EmbedResponse;
+      if (embeddingMode === 'adaptive') {
+        response = await api.embedAdaptiveMessage(
+          coverImage.file,
+          secretMessage,
+          passphrase,
+          confirmPassphrase,
+          alphaCnn
+        );
+        showToast({
+          type: 'success',
+          title: 'AI Adaptive Concealment Complete',
+          message: `Secret encrypted (AES-256-GCM) and placed in low-distortion pixels. PSNR: ${response.metrics.psnr_formatted}.`,
+          duration: 5000,
+        });
+      } else {
+        response = await api.embedMessage(
+          coverImage.file,
+          secretMessage,
+          passphrase,
+          confirmPassphrase
+        );
+        showToast({
+          type: 'success',
+          title: 'Concealment Complete',
+          message: `Secret encrypted (AES-256-GCM) and embedded into sequential 1-LSBs. PSNR: ${response.metrics.psnr_formatted}.`,
+          duration: 5000,
+        });
+      }
 
       setEmbedResult(response);
-      showToast({
-        type: 'success',
-        title: 'Concealment Complete',
-        message: `Secret encrypted (AES-256-GCM) and embedded into 1-LSBs. PSNR: ${response.metrics.psnr_formatted}.`,
-        duration: 5000,
-      });
     } catch (err: unknown) {
       const message =
         err instanceof ApiError
@@ -113,6 +158,7 @@ export const HideMessagePage: React.FC = () => {
 
   const handleReset = () => {
     setEmbedResult(null);
+    setCostMapPreview(null);
     setSecretMessage('');
     setPassphrase('');
     setConfirmPassphrase('');
@@ -131,8 +177,12 @@ export const HideMessagePage: React.FC = () => {
     <div className="space-y-6 animate-in fade-in duration-200">
       <PageHeader
         title="Hide a Message"
-        description="Prepare an image carrier and a private message for authenticated encrypted concealment."
-        badge={<StatusBadge variant="teal">AES-256-GCM + 1-LSB Active</StatusBadge>}
+        description="Conceal confidential information with AES-256-GCM authenticated encryption and AI-guided adaptive image embedding."
+        badge={
+          <StatusBadge variant="teal">
+            {embeddingMode === 'adaptive' ? 'AI-Adaptive Mode Active' : 'Sequential 1-LSB Active'}
+          </StatusBadge>
+        }
       />
 
       {errors.form && (
@@ -144,6 +194,51 @@ export const HideMessagePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Embedding Mode Selector Card */}
+      <Card className="border-[#CCFBF1] bg-white">
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <span className="text-xs font-bold text-[#111827] uppercase tracking-wider">
+                Select Steganographic Embedding Engine
+              </span>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Choose between standard sequential LSB or AI-guided adaptive embedding based on neural distortion cost maps.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 p-1 bg-[#F1F5F9] rounded-lg shrink-0">
+              <button
+                type="button"
+                onClick={() => setEmbeddingMode('adaptive')}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  embeddingMode === 'adaptive'
+                    ? 'bg-[#0F766E] text-white shadow-sm'
+                    : 'text-[#475569] hover:text-[#111827]'
+                }`}
+              >
+                <Brain className="w-3.5 h-3.5" />
+                <span>AI Adaptive LSB</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/20">Rec</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEmbeddingMode('standard')}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  embeddingMode === 'standard'
+                    ? 'bg-[#0F766E] text-white shadow-sm'
+                    : 'text-[#475569] hover:text-[#111827]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Standard 1-LSB</span>
+              </button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Input Form (7 cols) */}
@@ -158,7 +253,7 @@ export const HideMessagePage: React.FC = () => {
                       1. Cover Image Carrier
                     </label>
                     <p className="text-xs text-[#64748B]">
-                      Upload standard RGB PNG or JPEG image.
+                      Upload standard RGB PNG, JPEG or WEBP image.
                     </p>
                   </div>
                   {coverImage && (
@@ -172,24 +267,108 @@ export const HideMessagePage: React.FC = () => {
                   onImageSelected={(img) => {
                     setCoverImage(img);
                     setEmbedResult(null);
+                    setCostMapPreview(null);
                     if (img) setErrors((prev) => ({ ...prev, coverImage: '', form: '' }));
                   }}
                   selectedImage={coverImage}
                   title="Upload cover image"
-                  subtitle="PNG or JPEG file up to 25 MB"
+                  subtitle="PNG, JPEG, or WEBP file up to 25 MB"
                 />
                 {errors.coverImage && (
                   <p className="text-xs text-red-600">{errors.coverImage}</p>
                 )}
+
+                {/* AI Adaptive Preview Controller */}
+                {coverImage && embeddingMode === 'adaptive' && (
+                  <div className="pt-2 border-t border-[#F1F5F9] space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#64748B] flex items-center gap-1">
+                        <Sliders className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <span>CNN Distortion Weight (α = {alphaCnn.toFixed(2)})</span>
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleFetchPreview}
+                        disabled={isLoadingPreview}
+                      >
+                        {isLoadingPreview ? (
+                          <>
+                            <Activity className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                            Generating Cost Map...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 mr-1.5 text-[#0F766E]" />
+                            Preview AI Cost Map
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.1"
+                      max="0.9"
+                      step="0.05"
+                      value={alphaCnn}
+                      onChange={(e) => setAlphaCnn(parseFloat(e.target.value))}
+                      className="w-full accent-[#0F766E] cursor-pointer"
+                    />
+                  </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* AI Cost Map Preview Drawer (If fetched) */}
+            {costMapPreview && embeddingMode === 'adaptive' && (
+              <Card className="border-[#99F6E4] bg-[#F0FDFA]">
+                <CardContent className="p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-[#0F766E] flex items-center gap-2">
+                      <Layers className="w-4 h-4" />
+                      AI Embedding Cost Map & Region Selection Preview
+                    </h4>
+                    <span className="text-[11px] font-mono text-[#0F766E]">
+                      {costMapPreview.inference_time_ms} ms latency
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <span className="text-[10px] font-semibold text-[#134E4A] block mb-1">
+                        Distortion Cost Heatmap (Jet)
+                      </span>
+                      <img
+                        src={costMapPreview.final_cost_map_base64}
+                        alt="Distortion Cost Map"
+                        className="rounded border border-[#99F6E4] max-h-[140px] w-full object-contain bg-white"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold text-[#134E4A] block mb-1">
+                        Selected Region Mask (Teal)
+                      </span>
+                      <img
+                        src={costMapPreview.selected_overlay_base64}
+                        alt="Selected Mask Overlay"
+                        className="rounded border border-[#99F6E4] max-h-[140px] w-full object-contain bg-white"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#134E4A]">
+                    Blue areas represent lowest predicted distortion where bits will be safely concealed without disturbing smooth areas.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Step 2: Secret Message Text Area */}
             <Card>
               <CardContent className="p-5 sm:p-6 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-[#111827]">
-                    2. Private Message
+                    2. Private Secret Message
                   </label>
                   {coverImage && payloadBytes > 0 && (
                     <span
@@ -211,7 +390,7 @@ export const HideMessagePage: React.FC = () => {
                   placeholder="Enter confidential text, coordinates, credentials, or private telemetry data..."
                   rows={4}
                   error={errors.secretMessage}
-                  helperText="Plaintext will be authenticated and encrypted using AES-256-GCM prior to embedding."
+                  helperText="Plaintext is authenticated and encrypted with AES-256-GCM prior to embedding."
                 />
 
                 {capacityUsedPct > 100 && (
@@ -261,7 +440,7 @@ export const HideMessagePage: React.FC = () => {
                 <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 text-[#64748B] flex-shrink-0 mt-0.5" />
                   <p className="text-xs text-[#64748B] leading-relaxed">
-                    The receiver will require the exact same passphrase for authenticated decryption. Never stored in the stego image or transmitted over the channel.
+                    The receiver will require this exact passphrase to authenticate and extract the payload. Never stored inside the image.
                   </p>
                 </div>
               </CardContent>
@@ -278,7 +457,11 @@ export const HideMessagePage: React.FC = () => {
                 className="w-full sm:w-auto"
                 disabled={isSubmitting || capacityUsedPct > 100}
               >
-                Prepare Stego Image
+                {isSubmitting ? (
+                  embeddingMode === 'adaptive' ? 'AI Embedding in Progress...' : 'Embedding...'
+                ) : (
+                  embeddingMode === 'adaptive' ? 'Conceal Message (AI Adaptive)' : 'Conceal Message (1-LSB)'
+                )}
               </Button>
               {embedResult && (
                 <Button
@@ -298,89 +481,85 @@ export const HideMessagePage: React.FC = () => {
         {/* Right Column: Dynamic Preview & Stego Result (5 cols) */}
         <div className="lg:col-span-5 sticky top-[92px] space-y-4">
           {embedResult ? (
-            /* Successful Stego Result Card */
-            <Card className="border-[#0F766E]/30 shadow-sm overflow-hidden animate-in fade-in duration-300">
-              {/* Header Bar */}
-              <div className="px-4 py-3 bg-[#F0FDFA] border-b border-[#CCFBF1] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
-                  <span className="text-xs font-bold text-[#0F766E]">
-                    Stego Image Ready
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono text-[#0F766E] bg-white px-2 py-0.5 rounded border border-[#CCFBF1]">
-                  {(embedResult.stego_size_bytes / 1024).toFixed(1)} KB PNG
-                </span>
-              </div>
-
-              {/* Stego Image Display */}
-              <div className="relative p-4 flex items-center justify-center bg-[#F8FAFC]/50 min-h-[240px]">
-                <img
-                  src={embedResult.stego_image_base64}
-                  alt="Generated Stego Carrier"
-                  className="max-h-[280px] w-auto max-w-full object-contain rounded-lg border border-[#E2E8F0] shadow-2xs"
-                />
-              </div>
-
-              {/* Action: Download PNG */}
-              <div className="p-4 bg-white border-t border-[#F1F5F9] space-y-3">
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="md"
-                  onClick={handleDownload}
-                  leftIcon={<Download className="w-4 h-4" />}
-                  className="w-full justify-center"
-                >
-                  Download Stego Image (PNG)
-                </Button>
-
-                {/* Empirical Quality Telemetry */}
-                <div className="pt-2">
-                  <div className="text-[11px] font-semibold text-[#111827] mb-2 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
-                    <span>Empirical Quality Metrics:</span>
+            <div className="space-y-4 animate-in fade-in duration-300">
+              <Card>
+                <div className="p-4 border-b border-[#E2E8F0] bg-[#F0FDFA] flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
+                    <span className="text-xs font-bold text-[#0F766E]">
+                      {embedResult.algorithm_mode === 'AI_ADAPTIVE'
+                        ? 'AI Adaptive Stego Generated'
+                        : 'Conventional Stego Generated'}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="p-2 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-                      <div className="text-[10px] uppercase text-[#64748B] font-semibold">PSNR</div>
-                      <div className="text-xs font-bold text-[#0F766E] mt-0.5">
+                  <StatusBadge variant="teal" size="sm">
+                    Lossless PNG
+                  </StatusBadge>
+                </div>
+
+                <CardContent className="p-5 space-y-4">
+                  {/* Stego Image Preview */}
+                  <div className="border border-[#E2E8F0] rounded-lg p-2 bg-[#F8FAFC] flex justify-center">
+                    <img
+                      src={embedResult.stego_image_base64}
+                      alt="Stego Result"
+                      className="max-h-[220px] w-auto object-contain rounded"
+                    />
+                  </div>
+
+                  {/* Empirical Quality Metrics */}
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="p-2.5 rounded-lg border border-[#E2E8F0] bg-white">
+                      <span className="text-[10px] text-[#64748B] block">PSNR Metric</span>
+                      <span className="text-sm font-bold text-[#111827]">
                         {embedResult.metrics.psnr_formatted}
-                      </div>
+                      </span>
                     </div>
-                    <div className="p-2 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-                      <div className="text-[10px] uppercase text-[#64748B] font-semibold">SSIM</div>
-                      <div className="text-xs font-bold text-[#2563EB] mt-0.5">
+                    <div className="p-2.5 rounded-lg border border-[#E2E8F0] bg-white">
+                      <span className="text-[10px] text-[#64748B] block">SSIM Metric</span>
+                      <span className="text-sm font-bold text-[#111827]">
                         {embedResult.metrics.ssim_formatted}
-                      </div>
+                      </span>
                     </div>
-                    <div className="p-2 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-                      <div className="text-[10px] uppercase text-[#64748B] font-semibold">MSE</div>
-                      <div className="text-xs font-bold text-[#111827] mt-0.5">
+                    <div className="p-2.5 rounded-lg border border-[#E2E8F0] bg-white">
+                      <span className="text-[10px] text-[#64748B] block">MSE Distortion</span>
+                      <span className="text-sm font-bold text-[#111827]">
                         {embedResult.metrics.mse_formatted}
-                      </div>
+                      </span>
                     </div>
-                    <div className="p-2 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-                      <div className="text-[10px] uppercase text-[#64748B] font-semibold">Payload Density</div>
-                      <div className="text-xs font-bold text-[#111827] mt-0.5">
-                        {embedResult.metrics.bpp_formatted}
-                      </div>
+                    <div className="p-2.5 rounded-lg border border-[#E2E8F0] bg-white">
+                      <span className="text-[10px] text-[#64748B] block">Capacity Utilization</span>
+                      <span className="text-sm font-bold text-[#111827]">
+                        {embedResult.metrics.capacity_utilization_pct.toFixed(2)}%
+                      </span>
                     </div>
                   </div>
-                </div>
 
-                <div className="p-2.5 rounded-lg bg-[#F0FDFA] border border-[#CCFBF1] text-[11px] text-[#134E4A] leading-relaxed">
-                  Lossless PNG format guarantees zero degradation of 1-LSB bits. You can now switch to <b>Extract Message</b> to verify recovery.
+                  {/* Download Button */}
+                  <Button
+                    variant="primary"
+                    size="md"
+                    className="w-full"
+                    onClick={handleDownload}
+                    leftIcon={<Download className="w-4 h-4" />}
+                  >
+                    Download Stego PNG ({((embedResult.stego_size_bytes || 0) / 1024).toFixed(1)} KB)
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <Card className="p-6 text-center">
+              <div className="py-8 space-y-3">
+                <div className="w-12 h-12 rounded-full bg-[#F0FDFA] text-[#0F766E] flex items-center justify-center mx-auto">
+                  <Brain className="w-6 h-6" />
                 </div>
+                <h3 className="text-sm font-bold text-[#111827]">Stego Carrier Preview</h3>
+                <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+                  Upload an image and enter a secret message to generate the encrypted stego carrier.
+                </p>
               </div>
             </Card>
-          ) : (
-            /* Unmodified Cover Preview */
-            <ImagePreview
-              image={coverImage}
-              captionTitle="Cover Carrier"
-              captionText="Standard 24-bit RGB pixel stream used for reversible 1-LSB spatial insertion."
-            />
           )}
         </div>
       </div>

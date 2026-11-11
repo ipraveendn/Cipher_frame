@@ -10,6 +10,8 @@ from typing import Tuple
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
 
 
 # Security constants
@@ -69,6 +71,33 @@ def derive_key(passphrase: str, salt: bytes) -> bytes:
         return kdf.derive(passphrase.encode("utf-8"))
     except Exception as exc:
         raise KeyDerivationError(f"Key derivation failed: {str(exc)}") from exc
+
+
+def derive_traversal_key(master_key: bytes, salt: bytes, info: bytes = b"CipherFrame-Adaptive-Traversal-v2") -> bytes:
+    """
+    Derives a dedicated 256-bit stego traversal key from the master cryptographic key using HKDF-SHA256 (RFC 5869).
+
+    Enforces cryptographic domain separation:
+    - master_key: derived via Scrypt, used exclusively for AES-256-GCM payload encryption/decryption.
+    - traversal_key: derived via HKDF-SHA256, used exclusively for deterministic pseudorandom channel ordering.
+
+    The traversal key is ephemeral, generated on-the-fly, and NEVER stored or transmitted in the stego image.
+    """
+    if not isinstance(master_key, (bytes, bytearray)) or len(master_key) != KEY_BYTES:
+        raise KeyDerivationError(f"Master key must be exactly {KEY_BYTES} bytes, got {len(master_key) if hasattr(master_key, '__len__') else 'unknown'}.")
+    if not isinstance(salt, (bytes, bytearray)) or len(salt) != SALT_BYTES:
+        raise KeyDerivationError(f"Salt must be exactly {SALT_BYTES} bytes, got {len(salt) if hasattr(salt, '__len__') else 'unknown'}.")
+
+    try:
+        hkdf = HKDF(
+            algorithm=hashes.SHA256(),
+            length=KEY_BYTES,
+            salt=bytes(salt),
+            info=bytes(info),
+        )
+        return hkdf.derive(bytes(master_key))
+    except Exception as exc:
+        raise KeyDerivationError(f"HKDF traversal key derivation failed: {str(exc)}") from exc
 
 
 def encrypt_message(passphrase: str, plaintext: bytes) -> Tuple[bytes, bytes, bytes]:

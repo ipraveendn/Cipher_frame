@@ -1,0 +1,10 @@
+{
+  "model_version": "1.0.0-cpu-fcn",
+  "description": "Lightweight Residual FCN for Steganographic Distortion Cost Estimation",
+  "architecture": "AdaptiveDistortionCNN (Fully Convolutional ResNet)",
+  "in_channels": 3,
+  "base_channels": 16,
+  "trainable_parameters": 10985,
+  "device": "cpu",
+  "saved_at_weights_path": "model.pth"
+}

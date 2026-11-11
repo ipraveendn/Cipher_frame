@@ -1,18 +1,38 @@
 """
 Payload Serialization and Deserialization Module
 Handles versioned binary encapsulation of cryptographic headers and ciphertext.
+Supports backward-compatible embedding mode identification (Conventional LSB vs AI Adaptive LSB).
 """
 
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Tuple, Optional
 
 # Constants for binary header
 PAYLOAD_MAGIC: bytes = b"AISTEG"     # 6-byte application marker
-CURRENT_VERSION: int = 1            # 1-byte protocol version
+PROTOCOL_VERSION_1: int = 1         # Milestone 1 conventional LSB & early Milestone 2
+PROTOCOL_VERSION_2: int = 2         # Milestone 2 Corrected (HKDF-SHA256 traversal & model validation)
+CURRENT_VERSION: int = PROTOCOL_VERSION_1  # Milestone 1 baseline protocol version (1)
 DEFAULT_FLAGS: int = 0              # 1-byte reserved flags
+
+# Embedding Mode Flags Bitmask
+FLAG_CONVENTIONAL_LSB: int = 0x00   # Conventional sequential 1-LSB
+FLAG_ADAPTIVE_LSB: int = 0x01       # AI-based adaptive 1-LSB
+FLAG_ALPHA_PRESERVED: int = 0x02    # Cover had alpha channel preserved
+FLAG_TRAVERSAL_HKDF: int = 0x04     # Uses HKDF-SHA256 key derivation for traversal
+
+# Model Architecture & Version Flags (Bits 4-7)
+MODEL_ID_MASK: int = 0xF0
+MODEL_ID_UNSPECIFIED: int = 0x00
+MODEL_ID_CPU_FCN_V1: int = 0x10     # Maps to "1.0.0-cpu-fcn"
+MODEL_ID_MAP = {
+    MODEL_ID_UNSPECIFIED: "unknown",
+    MODEL_ID_CPU_FCN_V1: "1.0.0-cpu-fcn",
+}
+
+SUPPORTED_VERSIONS = {PROTOCOL_VERSION_1, PROTOCOL_VERSION_2}
 
 # Format:
 # Magic (6 bytes) + Version (1B) + Flags (1B) + Salt (16B) + Nonce (12B) + Ciphertext Length (4B)
@@ -32,6 +52,11 @@ class InvalidPayloadMarkerError(PayloadError):
 
 class UnsupportedVersionError(PayloadError):
     """Raised when the payload version is unknown or unsupported."""
+    pass
+
+
+class UnsupportedModelVersionError(PayloadError):
+    """Raised when payload requires an incompatible or unknown AI model version."""
     pass
 
 
@@ -55,8 +80,48 @@ class PayloadHeader:
         """Total payload size including the 40-byte header."""
         return HEADER_SIZE + self.ciphertext_len
 
+    @property
+    def is_adaptive(self) -> bool:
+        """True if the payload was embedded using AI-guided adaptive steganography."""
+        return bool(self.flags & FLAG_ADAPTIVE_LSB)
 
-def serialize_payload(salt: bytes, nonce: bytes, ciphertext_with_tag: bytes) -> bytes:
+    @property
+    def is_conventional(self) -> bool:
+        """True if the payload was embedded using conventional sequential 1-LSB."""
+        return not self.is_adaptive
+
+    @property
+    def has_alpha_preserved(self) -> bool:
+        """True if the cover image contained an alpha channel preserved during embedding."""
+        return bool(self.flags & FLAG_ALPHA_PRESERVED)
+
+    @property
+    def uses_hkdf_traversal(self) -> bool:
+        """True if the payload uses HKDF-SHA256 traversal key derivation (Version 2)."""
+        return self.version >= 2 or bool(self.flags & FLAG_TRAVERSAL_HKDF)
+
+    @property
+    def model_version_id(self) -> str:
+        """Declared model version required for adaptive extraction."""
+        if not self.is_adaptive:
+            return "none"
+        model_code = self.flags & MODEL_ID_MASK
+        return MODEL_ID_MAP.get(model_code, f"model-type-0x{model_code:02x}")
+
+    @property
+    def algorithm_mode(self) -> str:
+        """Human-readable string representation of the embedding mode."""
+        return "AI_ADAPTIVE" if self.is_adaptive else "CONVENTIONAL_LSB"
+
+
+def serialize_payload(
+    salt: bytes,
+    nonce: bytes,
+    ciphertext_with_tag: bytes,
+    flags: int = DEFAULT_FLAGS,
+    version: Optional[int] = None,
+) -> bytes:
+
     """
     Packs cryptographic metadata and ciphertext into a structured, versioned binary payload.
 
@@ -64,6 +129,8 @@ def serialize_payload(salt: bytes, nonce: bytes, ciphertext_with_tag: bytes) -> 
         salt: 16-byte KDF salt.
         nonce: 12-byte AES-GCM nonce.
         ciphertext_with_tag: Encrypted payload bytes including GCM tag.
+        flags: Embedding mode and feature bitmask flags.
+        version: Protocol version byte (1 for conventional LSB, 2 for adaptive LSB by default).
 
     Returns:
         Complete serialized payload bytes.
@@ -71,6 +138,8 @@ def serialize_payload(salt: bytes, nonce: bytes, ciphertext_with_tag: bytes) -> 
     Raises:
         PayloadError: If parameters are invalid.
     """
+    if version is None:
+        version = PROTOCOL_VERSION_2 if (flags & FLAG_ADAPTIVE_LSB) else PROTOCOL_VERSION_1
     if len(salt) != 16:
         raise PayloadError(f"Salt must be 16 bytes, got {len(salt)}.")
     if len(nonce) != 12:
@@ -87,8 +156,8 @@ def serialize_payload(salt: bytes, nonce: bytes, ciphertext_with_tag: bytes) -> 
     header_bytes = struct.pack(
         HEADER_FORMAT,
         PAYLOAD_MAGIC,
-        CURRENT_VERSION,
-        DEFAULT_FLAGS,
+        version,
+        flags,
         salt,
         nonce,
         ct_len,
@@ -131,9 +200,9 @@ def parse_header(header_bytes: bytes) -> PayloadHeader:
             "Ensure the image was generated by this application and has not been recompressed."
         )
 
-    if version != CURRENT_VERSION:
+    if version not in SUPPORTED_VERSIONS:
         raise UnsupportedVersionError(
-            f"Unsupported payload version {version} (currently supported version: {CURRENT_VERSION})."
+            f"Unsupported payload version {version} (supported versions: {sorted(SUPPORTED_VERSIONS)})."
         )
 
     return PayloadHeader(
