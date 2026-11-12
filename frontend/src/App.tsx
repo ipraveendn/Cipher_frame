@@ -6,6 +6,7 @@ import { HideMessagePage } from './pages/HideMessagePage';
 import { ExtractMessagePage } from './pages/ExtractMessagePage';
 import { ImageQualityPage } from './pages/ImageQualityPage';
 import { AIAnalysisPage } from './pages/AIAnalysisPage';
+import { SecurityRobustnessPage } from './pages/SecurityRobustnessPage';
 import { AboutPage } from './pages/AboutPage';
 import type { NavigationTab } from './types';
 
@@ -24,6 +25,8 @@ export const App: React.FC = () => {
         return <AIAnalysisPage />;
       case 'quality':
         return <ImageQualityPage />;
+      case 'security':
+        return <SecurityRobustnessPage />;
       case 'about':
         return <AboutPage />;
       default:

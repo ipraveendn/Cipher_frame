@@ -13,6 +13,12 @@ import type {
   CostMapResponse,
   ModelInfoResponse,
   ComparisonResponse,
+  SecurityModelsStatusResponse,
+  SteganalysisEvaluateResponse,
+  DeepLearningMetricsResponse,
+  RobustnessSimulationResponse,
+  DatasetsStatusResponse,
+  ChannelDegradationType,
 } from '../types';
 
 export class ApiError extends Error {
@@ -239,5 +245,80 @@ export const api = {
     });
 
     return handleResponse<ComparisonResponse>(res);
+  },
+
+  // =====================================================================
+  // Milestone 3: Steganalysis Defense & Robustness Endpoints
+  // =====================================================================
+
+  /**
+   * Retrieves operational availability, implementation, and training status of defense models
+   * (SRM Ridge, SRM FLD, Xu-Net, Yedroudj-Net).
+   */
+  async getSecurityModelsStatus(): Promise<SecurityModelsStatusResponse> {
+    const res = await safeFetch('/api/security/models/status');
+    return handleResponse<SecurityModelsStatusResponse>(res);
+  },
+
+  /**
+   * Evaluates a stego or cover image against spatial steganalysis models.
+   * Untrained models return HTTP 503 per academic integrity guardrails.
+   */
+  async evaluateSteganalysis(
+    imageFile: File,
+    modelName: string = 'xunet'
+  ): Promise<SteganalysisEvaluateResponse> {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+    formData.append('model_name', modelName);
+
+    const res = await safeFetch('/api/security/deep-learning/evaluate', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<SteganalysisEvaluateResponse>(res);
+  },
+
+  /**
+   * Retrieves deep-learning steganalysis benchmark metrics if genuine models have been trained.
+   */
+  async getDeepLearningMetrics(): Promise<DeepLearningMetricsResponse> {
+    const res = await safeFetch('/api/security/deep-learning/metrics');
+    return handleResponse<DeepLearningMetricsResponse>(res);
+  },
+
+  /**
+   * Simulates channel degradation (JPEG, Gaussian noise, Salt & Pepper, Gaussian blur)
+   * and measures carrier BER, payload BER, and AES-256-GCM authentication verification.
+   */
+  async simulateChannelDegradation(
+    imageFile: File,
+    attackType: ChannelDegradationType,
+    intensity: number,
+    passphrase: string = '',
+    seed: number = 42
+  ): Promise<RobustnessSimulationResponse> {
+    const formData = new FormData();
+    formData.append('image', imageFile);
+    formData.append('attack_type', attackType);
+    formData.append('intensity', intensity.toString());
+    formData.append('passphrase', passphrase);
+    formData.append('seed', seed.toString());
+
+    const res = await safeFetch('/api/security/robustness/simulate', {
+      method: 'POST',
+      body: formData,
+    });
+
+    return handleResponse<RobustnessSimulationResponse>(res);
+  },
+
+  /**
+   * Retrieves genuine research dataset (BOSSbase 1.01, BOWS2) status and benchmark results.
+   */
+  async getDatasetsStatus(): Promise<DatasetsStatusResponse> {
+    const res = await safeFetch('/api/security/datasets/status');
+    return handleResponse<DatasetsStatusResponse>(res);
   },
 };

@@ -85,6 +85,8 @@ from src.adaptive_embedder import (
 from src.adaptive_extractor import (
     extract_adaptive_message,
 )
+from src.steganalysis.deep_learning.router import security_router
+
 
 
 app = FastAPI(
@@ -138,6 +140,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(security_router)
 
 
 @app.get("/api/health")

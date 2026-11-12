@@ -1,4 +1,4 @@
-export type NavigationTab = 'overview' | 'hide' | 'extract' | 'analysis' | 'quality' | 'about';
+export type NavigationTab = 'overview' | 'hide' | 'extract' | 'analysis' | 'quality' | 'security' | 'about';
 
 export type EmbeddingMode = 'standard' | 'adaptive';
 
@@ -193,3 +193,125 @@ export interface ToastMessage {
   message?: string;
   duration?: number;
 }
+
+// =====================================================================
+// Milestone 3: Steganalysis Defense & Channel Robustness
+// =====================================================================
+
+export type ChannelDegradationType = 'jpeg' | 'gaussian_noise' | 'salt_pepper' | 'gaussian_blur';
+
+export interface SecurityHardwareInfo {
+  device: string;
+  device_name: string;
+  cuda_available: boolean;
+  pytorch_version: string;
+}
+
+export interface SecurityModelCard {
+  id: string;
+  name: string;
+  architecture: string;
+  implemented: boolean;
+  checkpoint_available: boolean;
+  checkpoint_verified: boolean;
+  is_trained: boolean;
+  inference_available: boolean;
+  compute_device: string;
+  feature_dimension?: number;
+  status_label: string;
+  metadata?: any;
+}
+
+export interface SecurityModelsStatusResponse {
+  success: boolean;
+  hardware: SecurityHardwareInfo;
+  models: {
+    srm?: {
+      available: boolean;
+      feature_modes: string[];
+      classifiers: string[];
+      feature_dimensions: Record<string, number>;
+    };
+    xunet?: any;
+    yedroudj_net?: any;
+    srm_ridge?: SecurityModelCard;
+    srm_fld?: SecurityModelCard;
+    [key: string]: any;
+  };
+  model_cards?: Record<string, SecurityModelCard>;
+}
+
+export interface SteganalysisEvaluateResponse {
+  success: boolean;
+  model_name: string;
+  prediction: 'cover' | 'stego';
+  confidence: number;
+  probabilities: {
+    cover: number;
+    stego: number;
+  };
+  inference_time_ms: number;
+  checkpoint_metadata?: {
+    created_at?: string;
+    dataset_source?: string;
+    [key: string]: any;
+  };
+}
+
+export interface DeepLearningMetricsResponse {
+  status: string;
+  message?: string;
+  configured_models?: string[];
+  benchmarks?: Record<string, any>;
+}
+
+export interface RobustnessSimulationResponse {
+  success: boolean;
+  attack_type: string;
+  parameter_name: string;
+  parameter_value: number;
+  carrier_ber: number;
+  payload_ber: number;
+  carrier_bits_altered: number;
+  carrier_bits_total: number;
+  payload_bits_altered: number;
+  payload_bits_total: number;
+  mse: number;
+  psnr: number;
+  ssim: number;
+  extraction_success: boolean;
+  tamper_detected: boolean;
+  auth_status: string;
+  decryption_status: string;
+  plaintext_recovered?: string | null;
+  degraded_image_base64: string;
+  latency_ms: number;
+}
+
+export interface DatasetInfo {
+  name: string;
+  available: boolean;
+  path: string;
+  image_count: number;
+  dimensions: string;
+  generated_pairs_count: number;
+  splits: {
+    train: number;
+    val: number;
+    test: number;
+  };
+  status: string;
+}
+
+export interface DatasetsStatusResponse {
+  success: boolean;
+  datasets: {
+    bossbase: DatasetInfo;
+    bows2: DatasetInfo;
+  };
+  benchmark_status: string;
+  last_successful_benchmark?: string | null;
+  available_result_files: string[];
+  benchmarks_summary?: any[];
+}
+

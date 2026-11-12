@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Logo } from '../icons/Logo';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { NavigationTab } from '../../types';
-import { Menu, X, Shield, Eye, EyeOff, BarChart2, Info, Lock, Brain } from 'lucide-react';
+import { Menu, X, Shield, Eye, EyeOff, BarChart2, Info, Lock, Brain, ShieldAlert } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: NavigationTab;
@@ -18,6 +18,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
     { id: 'extract', label: 'Extract Message', icon: <Eye className="w-4 h-4" /> },
     { id: 'analysis', label: 'AI Analysis', icon: <Brain className="w-4 h-4" /> },
     { id: 'quality', label: 'Image Quality', icon: <BarChart2 className="w-4 h-4" /> },
+    { id: 'security', label: 'Security & Robustness', icon: <ShieldAlert className="w-4 h-4" /> },
     { id: 'about', label: 'About', icon: <Info className="w-4 h-4" /> },
   ];
 
